@@ -58,3 +58,9 @@ group :development do
   gem "web-console"
 end
 gem "hotwire-spark", group: :development
+
+gem "prosopite", "~> 2.1"
+
+gem "pg_query", "~> 6.2"
+
+gem "pagy", "~> 43.3"

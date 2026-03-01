@@ -4,40 +4,43 @@
 
 <div class="mb-10">
   <h2 class="font-semibold text-xl mb-3">Products (<%= @products.count %>)</h2>
-  <div class="overflow-x-auto">
-    <table class="min-w-full border border-gray-300">
-      <thead class="bg-gray-100">
-        <tr>
-          <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 border-b">Name</th>
-          <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 border-b">SKU</th>
-          <th class="px-4 py-2 text-right text-sm font-medium text-gray-700 border-b">Price</th>
-          <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 border-b">Vendor</th>
-          <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 border-b">Category</th>
-          <th class="px-4 py-2 text-right text-sm font-medium text-gray-700 border-b">Avg Rating</th>
-          <th class="px-4 py-2 text-right text-sm font-medium text-gray-700 border-b">Reviews</th>
-        </tr>
-      </thead>
-      <tbody>
-        <% @products.each do |product| %>
-          <tr class="hover:bg-gray-50">
-            <td class="px-4 py-2 text-sm border-b"><%= product.name %></td>
-            <td class="px-4 py-2 text-sm text-gray-500 border-b"><%= product.sku %></td>
-            <td class="px-4 py-2 text-sm text-right border-b"><%= number_to_currency(product.price) %></td>
-            <td class="px-4 py-2 text-sm border-b"><%= product.vendor.name %></td>
-            <td class="px-4 py-2 text-sm border-b"><%= product.category.name %></td>
-            <td class="px-4 py-2 text-sm text-right border-b">
-              <% if product.reviews.any? %>
-                <%= (product.reviews.sum(:rating).to_f / product.reviews.size).round(1) %>
-              <% else %>
-                N/A
-              <% end %>
-            </td>
-            <td class="px-4 py-2 text-sm text-right border-b"><%= product.reviews.count %></td>
-          </tr>
-        <% end %>
-      </tbody>
-    </table>
-  </div>
+    <div class="overflow-x-auto">
+      <%= turbo_frame_tag :products do %>
+        <table class="min-w-full border border-gray-300">
+          <thead class="bg-gray-100">
+            <tr>
+              <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 border-b">Name</th>
+              <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 border-b">SKU</th>
+              <th class="px-4 py-2 text-right text-sm font-medium text-gray-700 border-b">Price</th>
+              <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 border-b">Vendor</th>
+              <th class="px-4 py-2 text-left text-sm font-medium text-gray-700 border-b">Category</th>
+              <th class="px-4 py-2 text-right text-sm font-medium text-gray-700 border-b">Avg Rating</th>
+              <th class="px-4 py-2 text-right text-sm font-medium text-gray-700 border-b">Reviews</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% @products.each do |product| %>
+              <tr class="hover:bg-gray-50">
+                <td class="px-4 py-2 text-sm border-b"><%= product.name %></td>
+                <td class="px-4 py-2 text-sm text-gray-500 border-b"><%= product.sku %></td>
+                <td class="px-4 py-2 text-sm text-right border-b"><%= number_to_currency(product.price) %></td>
+                <td class="px-4 py-2 text-sm border-b"><%= product.vendor.name %></td>
+                <td class="px-4 py-2 text-sm border-b"><%= product.category.name %></td>
+                <td class="px-4 py-2 text-sm text-right border-b">
+                  <% if product.reviews.any? %>
+                    <%= (product.reviews.sum(&:rating).to_f / product.reviews.size).round(1) %>
+                  <% else %>
+                    N/A
+                  <% end %>
+                </td>
+                <td class="px-4 py-2 text-sm text-right border-b"><%= product.reviews.size %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+        <%== @pagy_products.series_nav %>
+      <% end %>
+    </div>
 </div>
 
 <div class="mb-10">
@@ -121,7 +124,7 @@
           <tr class="hover:bg-gray-50">
             <td class="px-4 py-2 text-sm border-b"><%= vendor.name %></td>
             <td class="px-4 py-2 text-sm text-gray-500 border-b"><%= vendor.contact_email %></td>
-            <td class="px-4 py-2 text-sm text-right border-b"><%= vendor.products.count %></td>
+            <td class="px-4 py-2 text-sm text-right border-b"><%= vendor.products.size %></td>
             <td class="px-4 py-2 text-sm text-right border-b">
               <%= number_to_currency(
                 vendor.products.sum { |p| p.order_items.sum { |oi| oi.quantity * oi.unit_price } }

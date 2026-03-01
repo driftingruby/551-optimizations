@@ -1,4 +1,5 @@
-NUM_OF_RECORDS_TO_CREATE = 1000
+NUM_OF_RECORDS_TO_CREATE = 1_000_000
+BATCH_SIZE = 5_000
 
 puts "Seeding with NUM_OF_RECORDS_TO_CREATE = #{NUM_OF_RECORDS_TO_CREATE}"
 puts "=" * 50
@@ -52,82 +53,105 @@ Customer.delete_all
 Category.delete_all
 Vendor.delete_all
 
-num_vendors = [ NUM_OF_RECORDS_TO_CREATE / 2, 5 ].max
-vendors = num_vendors.times.map do |i|
+now = Time.current
+
+# Vendors
+num_vendors = [NUM_OF_RECORDS_TO_CREATE / 2, 5].max
+vendor_rows = num_vendors.times.map do |i|
   name = VENDOR_NAMES[i % VENDOR_NAMES.size]
   name = "#{name} #{i / VENDOR_NAMES.size + 1}" if i >= VENDOR_NAMES.size
-  Vendor.create!(
-    name: name,
-    contact_email: "#{name.parameterize}@example.com"
-  )
+  { name: name, contact_email: "#{name.parameterize}@example.com",
+    created_at: now, updated_at: now }
 end
-puts "Created #{vendors.size} vendors"
+vendor_rows.each_slice(BATCH_SIZE) { |batch| Vendor.insert_all(batch) }
+vendor_ids = Vendor.pluck(:id)
+puts "Created #{vendor_ids.size} vendors"
 
-categories = CATEGORY_NAMES.map do |name|
-  Category.create!(name: name, description: "All things related to #{name.downcase}.")
+# Categories
+cat_rows = CATEGORY_NAMES.map do |name|
+  { name: name, description: "All things related to #{name.downcase}.",
+    created_at: now, updated_at: now }
 end
-puts "Created #{categories.size} categories"
+Category.insert_all(cat_rows)
+category_ids = Category.pluck(:id)
+puts "Created #{category_ids.size} categories"
 
-products = NUM_OF_RECORDS_TO_CREATE.times.map do |i|
-  Product.create!(
-    name: "#{ADJECTIVES.sample} #{MATERIALS.sample} #{NOUNS.sample}",
-    price: (rand(9.99..299.99)).round(2),
-    sku: "SKU-#{format('%06d', i + 1)}",
-    vendor: vendors.sample,
-    category: categories.sample
-  )
-end
-puts "Created #{products.size} products"
-
-num_customers = [ NUM_OF_RECORDS_TO_CREATE, 20 ].max
-customers = num_customers.times.map do |i|
-  first = FIRST_NAMES.sample
-  last = LAST_NAMES.sample
-  Customer.create!(
-    name: "#{first} #{last}",
-    email: "#{first.downcase}.#{last.downcase}.#{i}@example.com"
-  )
-end
-puts "Created #{customers.size} customers"
-
-num_orders = NUM_OF_RECORDS_TO_CREATE
-orders = num_orders.times.map do
-  order = Order.create!(
-    customer: customers.sample,
-    status: ORDER_STATUSES.sample,
-    total: 0
-  )
-
-  num_items = rand(1..5)
-  total = 0
-  num_items.times do
-    product = products.sample
-    quantity = rand(1..4)
-    unit_price = product.price
-    OrderItem.create!(
-      order: order,
-      product: product,
-      quantity: quantity,
-      unit_price: unit_price
-    )
-    total += quantity * unit_price
+# Products
+NUM_OF_RECORDS_TO_CREATE.times.each_slice(BATCH_SIZE) do |batch|
+  rows = batch.map do |i|
+    { name: "#{ADJECTIVES.sample} #{MATERIALS.sample} #{NOUNS.sample}",
+      price: rand(9.99..299.99).round(2),
+      sku: "SKU-#{format('%06d', i + 1)}",
+      vendor_id: vendor_ids.sample,
+      category_id: category_ids.sample,
+      created_at: now, updated_at: now }
   end
-
-  order.update!(total: total.round(2))
-  order
+  Product.insert_all(rows)
 end
-puts "Created #{orders.size} orders with line items"
+product_ids = Product.pluck(:id)
+product_prices = Product.pluck(:id, :price).to_h
+puts "Created #{product_ids.size} products"
 
-num_reviews = NUM_OF_RECORDS_TO_CREATE * 2
-num_reviews.times do
-  Review.create!(
-    product: products.sample,
-    customer: customers.sample,
-    rating: rand(1..5),
-    body: REVIEW_BODIES.sample
-  )
+# Customers
+num_customers = [NUM_OF_RECORDS_TO_CREATE, 20].max
+num_customers.times.each_slice(BATCH_SIZE) do |batch|
+  rows = batch.map do |i|
+    first = FIRST_NAMES.sample
+    last = LAST_NAMES.sample
+    { name: "#{first} #{last}",
+      email: "#{first.downcase}.#{last.downcase}.#{i}@example.com",
+      created_at: now, updated_at: now }
+  end
+  Customer.insert_all(rows)
 end
-puts "Created #{num_reviews} reviews"
+customer_ids = Customer.pluck(:id)
+puts "Created #{customer_ids.size} customers"
+
+# Orders + OrderItems
+NUM_OF_RECORDS_TO_CREATE.times.each_slice(BATCH_SIZE) do |batch|
+  order_rows = batch.map do
+    { customer_id: customer_ids.sample, status: ORDER_STATUSES.sample,
+      total: 0, created_at: now, updated_at: now }
+  end
+  order_ids = Order.insert_all(order_rows).map { |r| r["id"] }
+
+  item_rows = []
+  order_totals = {}
+  order_ids.each do |order_id|
+    total = 0.0
+    rand(1..5).times do
+      product_id = product_ids.sample
+      quantity = rand(1..4)
+      unit_price = product_prices[product_id]
+      item_rows << { order_id: order_id, product_id: product_id,
+                     quantity: quantity, unit_price: unit_price,
+                     created_at: now, updated_at: now }
+      total += quantity * unit_price
+    end
+    order_totals[order_id] = total.round(2)
+  end
+  item_rows.each_slice(BATCH_SIZE) { |items| OrderItem.insert_all(items) }
+
+  order_totals.each_slice(BATCH_SIZE) do |slice|
+    cases = slice.map { |id, t| "WHEN #{id} THEN #{t}" }.join(" ")
+    ids = slice.map(&:first).join(",")
+    Order.connection.execute(
+      "UPDATE orders SET total = CASE id #{cases} END WHERE id IN (#{ids})"
+    )
+  end
+end
+puts "Created #{Order.count} orders with line items"
+
+# Reviews
+(NUM_OF_RECORDS_TO_CREATE * 2).times.each_slice(BATCH_SIZE) do |batch|
+  rows = batch.map do
+    { product_id: product_ids.sample, customer_id: customer_ids.sample,
+      rating: rand(1..5), body: REVIEW_BODIES.sample,
+      created_at: now, updated_at: now }
+  end
+  Review.insert_all(rows)
+end
+puts "Created #{Review.count} reviews"
 
 puts "=" * 50
 puts "Done! Seeding complete."
