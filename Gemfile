@@ -63,4 +63,4 @@ gem "prosopite", "~> 2.1"
 
 gem "pg_query", "~> 6.2"
 
-gem "pagy", "~> 43.3"
+gem "pagy", "~> 43.4"
