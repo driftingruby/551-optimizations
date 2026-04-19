@@ -59,7 +59,7 @@ group :development do
 end
 gem "hotwire-spark", group: :development
 
-gem "prosopite", "~> 2.1"
+gem "prosopite", "~> 2.2"
 
 gem "pg_query", "~> 6.2"
 
